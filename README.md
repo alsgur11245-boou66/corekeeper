@@ -55,10 +55,11 @@ concept/*.png       concept images the models were generated from
 This project uses AI in the following places, and the submission form and
 descriptions state the same:
 
-1. **3D models — Meshy.** The player drone, the crawler enemy, the reactor core
-   and the environment obelisks were generated in Meshy's image-to-3D pipeline
-   (Meshy 6 Lite) from concept images. Meshy also produced the textures that are
-   baked into those `.glb` files.
+1. **3D models — Meshy.** The player drone, the crawler enemy and the reactor
+   core were generated in Meshy's image-to-3D pipeline (Meshy 6 Lite) from
+   concept images. Meshy also produced the textures that are baked into those
+   `.glb` files. The arena floor, obelisks, projectiles and particles are
+   procedural geometry written in code.
 2. **Concept images — AI image generation.** The reference images that were fed
    into Meshy were produced with an AI image generator from written art
    direction (palette, silhouette, camera angle) for this project.
