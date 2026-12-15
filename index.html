@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>COREKEEPER — Z-Axis Awards</title>
+<meta name="description" content="COREKEEPER — a 3D arena defense game where AI-generated models guard a dying orbital core." />
+<meta name="theme-color" content="#05070f" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b16'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%235ff0d0' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%235ff0d0'/%3E%3C/svg%3E" />
+<style>
+  :root{
+    --bg:#05070f; --ink:#e9f4ff; --dim:#8fa3bd; --teal:#5ff0d0; --violet:#8b7bff;
+    --warn:#ff5d7a; --gold:#ffd166;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:"Rajdhani","Barlow","Inter",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    overflow:hidden; overscroll-behavior:none;}
+  #app{position:fixed;inset:0;}
+  canvas#view{display:block;width:100%;height:100%;touch-action:none;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s ease;}
+  #hud.on{opacity:1;}
+  .panel{position:absolute;background:rgba(8,13,26,.55);border:1px solid rgba(95,240,208,.18);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px;
+    box-shadow:0 8px 30px rgba(0,0,0,.45);}
+  #topbar{top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    display:flex;gap:18px;align-items:center;padding:8px 20px;border-radius:999px;}
+  .stat{display:flex;flex-direction:column;align-items:center;line-height:1;}
+  .stat .k{font-size:9px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase;font-weight:600;}
+  .stat .v{font-size:22px;font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums;}
+  .stat .v small{font-size:11px;color:var(--dim);font-weight:600;}
+  #combo{color:var(--gold);opacity:0;transform:translateY(-4px);transition:opacity .2s,transform .2s;}
+  #combo.on{opacity:1;transform:none;}
+
+  #corewrap{top:calc(12px + env(safe-area-inset-top));left:12px;width:184px;padding:10px 12px;}
+  .panel .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;}
+  .panel .label{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);font-weight:700;white-space:nowrap;}
+  .panel .num{font-size:11px;font-weight:700;color:var(--teal);font-variant-numeric:tabular-nums;white-space:nowrap;}
+  #corewrap .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;}
+  .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;position:relative;}
+  .bar > i{display:block;height:100%;width:100%;border-radius:99px;transition:width .18s ease,background .3s;}
+  #corebar > i{background:linear-gradient(90deg,#3fe0c0,#7ef9e0);box-shadow:0 0 12px rgba(95,240,208,.6);}
+  #hpwrap{bottom:calc(14px + env(safe-area-inset-bottom));left:12px;width:184px;padding:10px 12px;}
+  #hpbar > i{background:linear-gradient(90deg,#ff7a8f,#ff4d6d);box-shadow:0 0 12px rgba(255,93,122,.5);}
+  #odwrap{bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+    width:min(46vw,300px);padding:9px 14px;}
+  #odbar > i{width:0%;background:linear-gradient(90deg,#8b7bff,#c3b9ff);box-shadow:0 0 14px rgba(139,123,255,.65);}
+  #odwrap.ready{animation:pulse 1.4s infinite;}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(139,123,255,.0)}50%{box-shadow:0 0 0 6px rgba(139,123,255,.14)}}
+  #odwrap.active > i{background:linear-gradient(90deg,#ffd166,#fff0bd);width:100%!important;}
+
+  /* ---------- wave banner ---------- */
+  #banner{position:absolute;top:32%;left:50%;transform:translate(-50%,10px);text-align:center;
+    opacity:0;transition:opacity .35s,transform .35s;pointer-events:none;}
+  #banner.on{opacity:1;transform:translate(-50%,0);}
+  #banner .big{font-size:clamp(24px,5vw,46px);font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+    text-shadow:0 0 32px rgba(95,240,208,.5);}
+  #banner .sub{margin-top:6px;font-size:13px;letter-spacing:.32em;text-transform:uppercase;color:var(--dim);}
+
+  /* ---------- screens ---------- */
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:24px;opacity:0;pointer-events:none;transition:opacity .45s ease;}
+  .screen.on{opacity:1;pointer-events:auto;visibility:visible;}
+  .screen:not(.on){visibility:hidden;}
+  #start{background:radial-gradient(ellipse at 50% 42%,rgba(11,24,40,.55),rgba(3,5,11,.92) 70%);}
+  .brand{font-size:11px;letter-spacing:.42em;text-transform:uppercase;color:var(--teal);opacity:.85;}
+  h1{font-size:clamp(40px,9vw,88px);line-height:.92;margin:12px 0 4px;font-weight:800;letter-spacing:.04em;
+    background:linear-gradient(180deg,#ffffff,#9fe9ff 55%,#5ff0d0);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 36px rgba(95,240,208,.28));}
+  .tagline{font-size:clamp(12px,2.4vw,16px);letter-spacing:.22em;text-transform:uppercase;color:var(--dim);margin-bottom:22px;}
+  .cta{pointer-events:auto;cursor:pointer;border:none;border-radius:999px;padding:16px 44px;font-size:17px;font-weight:800;
+    letter-spacing:.18em;text-transform:uppercase;color:#04120f;
+    background:linear-gradient(135deg,#7ef9e0,#39d3b4);box-shadow:0 10px 38px rgba(95,240,208,.35),inset 0 1px 0 rgba(255,255,255,.6);
+    transition:transform .15s ease,box-shadow .25s;font-family:inherit;}
+  .cta:hover{transform:translateY(-2px);box-shadow:0 16px 44px rgba(95,240,208,.45),inset 0 1px 0 rgba(255,255,255,.7);}
+  .cta:active{transform:translateY(0) scale(.985);}
+  .cta.ghost{background:transparent;color:var(--ink);border:1px solid rgba(159,233,255,.3);box-shadow:none;padding:13px 30px;font-size:13px;}
+  .cta.ghost:hover{background:rgba(159,233,255,.08);}
+  .controls{margin-top:26px;display:flex;gap:26px;flex-wrap:wrap;justify-content:center;font-size:12.5px;color:var(--dim);letter-spacing:.06em;}
+  .controls b{color:var(--ink);font-weight:700;}
+  kbd{display:inline-block;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.14);font-family:inherit;font-size:11px;font-weight:700;color:var(--ink);margin:0 1px;}
+  .credit{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;
+    font-size:11px;letter-spacing:.14em;color:rgba(143,163,189,.75);text-transform:uppercase;}
+  .credit a{color:rgba(159,233,255,.85);text-decoration:none;pointer-events:auto;}
+
+  #over{background:radial-gradient(ellipse at 50% 45%,rgba(40,10,20,.6),rgba(3,5,11,.93) 72%);}
+  #over h2{font-size:clamp(28px,6vw,52px);letter-spacing:.16em;text-transform:uppercase;margin:0 0 6px;font-weight:800;}
+  #over .why{color:var(--warn);letter-spacing:.2em;font-size:12px;text-transform:uppercase;margin-bottom:24px;}
+  .resultgrid{display:flex;gap:34px;margin:8px 0 26px;flex-wrap:wrap;justify-content:center;}
+  .rcell{min-width:104px;}
+  .rcell .k{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);font-weight:700;}
+  .rcell .v{font-size:clamp(24px,5vw,38px);font-weight:800;font-variant-numeric:tabular-nums;}
+  .rcell.best .v{color:var(--gold);}
+  .btnrow{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;}
+
+  /* ---------- loading ---------- */
+  #load{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:18px;z-index:30;transition:opacity .5s ease;}
+  #load.done{opacity:0;pointer-events:none;}
+  .spinner{width:38px;height:38px;border-radius:50%;border:2px solid rgba(95,240,208,.18);border-top-color:var(--teal);
+    animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loadtxt{font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim);}
+  #loadbar{width:min(56vw,280px);height:3px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;}
+  #loadbar > i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--teal),var(--violet));transition:width .3s;}
+
+  /* ---------- touch controls ---------- */
+  #touch{position:absolute;inset:0;display:none;pointer-events:none;}
+  #touch.on{display:block;}
+  #stickzone{position:absolute;left:0;bottom:0;width:52%;height:62%;pointer-events:auto;}
+  #stickbase{position:absolute;width:118px;height:118px;border-radius:50%;
+    border:1px solid rgba(95,240,208,.28);background:rgba(8,20,32,.35);opacity:0;transition:opacity .15s;}
+  #stickbase.on{opacity:1;}
+  #sticknub{position:absolute;width:52px;height:52px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#bff8ec,#39d3b4);box-shadow:0 0 22px rgba(95,240,208,.5);opacity:0;transition:opacity .15s;}
+  #sticknub.on{opacity:.95;}
+  #dashbtn{position:absolute;right:22px;bottom:calc(22px + env(safe-area-inset-bottom));width:86px;height:86px;border-radius:50%;
+    pointer-events:auto;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;letter-spacing:.14em;
+    color:#04120f;background:linear-gradient(135deg,#7ef9e0,#39d3b4);box-shadow:0 8px 26px rgba(95,240,208,.35);
+    text-transform:uppercase;user-select:none;}
+  #dashbtn.cool{opacity:.35;}
+  #topright{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;display:flex;gap:8px;pointer-events:auto;}
+  .iconbtn{width:38px;height:38px;border-radius:12px;border:1px solid rgba(159,233,255,.18);background:rgba(8,13,26,.55);
+    color:var(--ink);font-size:15px;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(8px);}
+  .iconbtn:hover{background:rgba(159,233,255,.1);}
+  .hidden{display:none!important;}
+
+  @media (max-width:820px), (pointer:coarse){
+    #topbar{top:calc(10px + env(safe-area-inset-top));gap:14px;padding:6px 16px;}
+    .stat .v{font-size:19px;}
+    #corewrap{top:calc(58px + env(safe-area-inset-top));left:10px;width:150px;padding:7px 10px;}
+    #hpwrap{bottom:calc(12px + env(safe-area-inset-bottom));left:10px;width:132px;padding:7px 10px;}
+    .panel .label{font-size:8.5px;}
+    .panel .num{font-size:10px;}
+    #odwrap{bottom:calc(112px + env(safe-area-inset-bottom));width:min(58vw,260px);padding:7px 12px;}
+    .controls{font-size:11.5px;gap:14px;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="view"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="corewrap" class="panel">
+      <div class="row"><span class="label">Core</span><span class="num" id="corenum">100%</span></div>
+      <div class="bar" id="corebar"><i></i></div>
+    </div>
+    <div id="topbar" class="panel">
+      <div class="stat"><span class="k">Wave</span><span class="v" id="wave">1</span></div>
+      <div class="stat"><span class="k">Score</span><span class="v" id="score">0</span></div>
+      <div class="stat" id="combo"><span class="k">Combo</span><span class="v" id="combov">x1</span></div>
+    </div>
+    <div id="topright">
+      <button class="iconbtn" id="soundbtn" title="Sound">♪</button>
+      <button class="iconbtn" id="pausebtn" title="Pause">II</button>
+    </div>
+    <div id="hpwrap" class="panel">
+      <div class="row"><span class="label">Suit</span><span class="num" id="hpnum" style="color:#ff8fa3">100%</span></div>
+      <div class="bar" id="hpbar"><i></i></div>
+    </div>
+    <div id="odwrap" class="panel">
+      <div class="row" style="display:flex;justify-content:space-between;margin-bottom:5px">
+        <span class="label" style="font-size:9px;letter-spacing:.2em;color:var(--dim);font-weight:700">OVERDRIVE</span>
+        <span class="num" id="odnum" style="font-size:10px;color:#c3b9ff">0/12</span>
+      </div>
+      <div class="bar" id="odbar"><i></i></div>
+    </div>
+    <div id="banner"><div class="big" id="bannerbig">WAVE 1</div><div class="sub" id="bannersub">Defend the core</div></div>
+  </div>
+
+  <!-- touch -->
+  <div id="touch">
+    <div id="stickzone"></div>
+    <div id="stickbase"></div>
+    <div id="sticknub"></div>
+    <div id="dashbtn">DASH</div>
+  </div>
+
+  <!-- start -->
+  <div class="screen on" id="start">
+    <div class="brand">Meshy Z-Axis Awards · Gaming</div>
+    <h1>COREKEEPER</h1>
+    <div class="tagline">The last drone. The dying core. Hold the line.</div>
+    <button class="cta" id="playbtn">Play</button>
+    <div class="controls">
+      <span><b>Move</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / drag</span>
+      <span><b>Dash</b> <kbd>Space</kbd> / button</span>
+      <span><b>Fire</b> automatic</span>
+      <span><b>Pause</b> <kbd>P</kbd></span>
+    </div>
+    <div class="controls" style="margin-top:14px;opacity:.72">
+      <span>적을 쏘아 코어를 지키세요 · 이동 WASD/드래그 · 대시 Space</span>
+    </div>
+    <div class="credit">3D models generated with <a href="https://www.meshy.ai" target="_blank" rel="noopener">Meshy</a> · built with three.js</div>
+  </div>
+
+  <!-- game over -->
+  <div class="screen" id="over">
+    <h2 id="overtitle">CORE LOST</h2>
+    <div class="why" id="overwhy">The station went dark</div>
+    <div class="resultgrid">
+      <div class="rcell"><div class="k">Score</div><div class="v" id="finalscore">0</div></div>
+      <div class="rcell"><div class="k">Waves</div><div class="v" id="finalwave">0</div></div>
+      <div class="rcell"><div class="k">Kills</div><div class="v" id="finalkills">0</div></div>
+      <div class="rcell best"><div class="k">Best</div><div class="v" id="bestscore">0</div></div>
+    </div>
+    <div class="btnrow">
+      <button class="cta" id="againbtn">Retry</button>
+      <button class="cta ghost" id="menubtn">Menu</button>
+    </div>
+  </div>
+
+  <!-- pause -->
+  <div class="screen" id="pausescreen">
+    <h2 style="font-size:clamp(24px,5vw,40px);letter-spacing:.2em;margin:0 0 20px">PAUSED</h2>
+    <div class="btnrow">
+      <button class="cta" id="resumebtn">Resume</button>
+      <button class="cta ghost" id="quitbtn">Quit</button>
+    </div>
+  </div>
+
+  <!-- loading -->
+  <div id="load">
+    <div class="spinner"></div>
+    <div id="loadtxt">Booting station…</div>
+    <div id="loadbar"><i></i></div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<script type="module" src="./src/game.js"></script>
+</body>
+</html>
