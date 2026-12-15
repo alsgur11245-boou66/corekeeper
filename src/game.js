@@ -115,8 +115,6 @@ const MODELS = [
   { key: 'mech',    url: 'assets/mech.glb',    height: 3.60, face: 0, emissive: 0.22 },
   { key: 'crawler', url: 'assets/crawler.glb', height: 2.15, face: 0, emissive: 0.10 },
   { key: 'core',    url: 'assets/core.glb',    height: 6.00, face: 0, emissive: 0.38 },
-  { key: 'crystal', url: 'assets/crystal.glb', height: 1.00, face: 0, emissive: 0.0 },
-  { key: 'pillar',  url: 'assets/pillar.glb',  height: 5.60, face: 0, emissive: 0.12 },
 ];
 
 /* ------------------------------------------------------------ renderer/scene */
@@ -535,8 +533,15 @@ function prepModel(root, spec) {
   return holder;
 }
 
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout: ' + label)), ms)),
+  ]);
+}
+
 async function loadModel(spec) {
-  const gltf = await loader.loadAsync(spec.url, (e) => {});
+  const gltf = await withTimeout(loader.loadAsync(spec.url, (e) => {}), 25000, spec.key);
   const root = gltf.scene || gltf.scenes[0];
   const h = prepModel(root, spec);
   h.userData.raw = root;
