@@ -14,7 +14,7 @@ import { OutputPass } from '../vendor/postprocessing/OutputPass.js';
 
 /* ---------------------------------------------------------------- constants */
 const CFG = {
-  arena: 26,
+  arena: 22,
   coreRadius: 3.1,
   coreHp: 100,
   coreRegen: 0.9,          // % per second while no enemy touches it
@@ -112,11 +112,11 @@ const Audio2 = (() => {
 
 /* --------------------------------------------------------------- asset data */
 const MODELS = [
-  { key: 'mech',    url: 'assets/mech.glb',    height: 2.55, face: 0 },
-  { key: 'crawler', url: 'assets/crawler.glb', height: 1.55, face: 0 },
-  { key: 'core',    url: 'assets/core.glb',    height: 4.60, face: 0 },
-  { key: 'crystal', url: 'assets/crystal.glb', height: 0.95, face: 0 },
-  { key: 'pillar',  url: 'assets/pillar.glb',  height: 5.20, face: 0 },
+  { key: 'mech',    url: 'assets/mech.glb',    height: 3.60, face: 0, emissive: 0.22 },
+  { key: 'crawler', url: 'assets/crawler.glb', height: 2.15, face: 0, emissive: 0.10 },
+  { key: 'core',    url: 'assets/core.glb',    height: 6.00, face: 0, emissive: 0.38 },
+  { key: 'crystal', url: 'assets/crystal.glb', height: 1.00, face: 0, emissive: 0.0 },
+  { key: 'pillar',  url: 'assets/pillar.glb',  height: 5.60, face: 0, emissive: 0.12 },
 ];
 
 /* ------------------------------------------------------------ renderer/scene */
@@ -138,13 +138,31 @@ const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerH
 camera.position.set(0, 36, 30);
 
 /* post-processing: soft bloom for the neon look */
-const composer = new EffectComposer(renderer);
-composer.setPixelRatio(renderer.getPixelRatio());
-composer.setSize(window.innerWidth, window.innerHeight);
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.5, 0.9);
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
+let composer = null;
+let bloomPass = null;
+function buildComposer() {
+  if (composer) {
+    composer.dispose?.();
+  }
+  composer = new EffectComposer(renderer);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.5, 0.9);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+}
+buildComposer();
+
+/* survive a lost GPU context instead of freezing on a blank frame */
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  if (game.mode === 'playing') { game.mode = 'paused'; showScreen('pausescreen'); }
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  buildComposer();
+  if (game.mode === 'paused') { game.mode = 'playing'; setScreen(null); }
+});
 
 /* soft image based lighting so the AI models' PBR materials read well */
 {
@@ -270,10 +288,25 @@ function fallbackModel(key) {
     }));
     c.position.y = 0.5; g.add(c);
   } else {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.9, 4.2, 0.9), mat(0x2a3446, 0x5ff0d0, 0.25));
-    p.position.y = 2.1; g.add(p);
-    const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), mat(0x4a5a72, 0x8b7bff, 0.9));
-    cap.position.y = 4.5; g.add(cap);
+    const stone = new THREE.MeshStandardMaterial({ color: 0x2c3a4f, roughness: 0.92, metalness: 0.12, flatShading: true });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.78, 4.4, 6, 1), stone);
+    shaft.position.y = 2.2; shaft.rotation.y = Math.PI / 6; g.add(shaft);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.5, 0.5, 6, 1), stone);
+    cap.position.y = 4.5; cap.rotation.y = Math.PI / 6; g.add(cap);
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.2, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x2ff0c8, emissive: 0x2ff0c8, emissiveIntensity: 2.4 }));
+    seam.position.set(0, 2.3, 0.6);
+    g.add(seam);
+    for (const [x, z, s] of [[0.55, 0.35, 0.4], [-0.5, -0.4, 0.28], [0.15, -0.6, 0.22]]) {
+      const chunk = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), stone);
+      chunk.position.set(x, s * 0.6, z);
+      chunk.rotation.set(rand(0, TAU), rand(0, TAU), 0);
+      g.add(chunk);
+    }
+    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0),
+      new THREE.MeshStandardMaterial({ color: 0xb69dff, emissive: 0x8b7bff, emissiveIntensity: 2.2 }));
+    shard.position.y = 5.1;
+    g.add(shard);
   }
   return g;
 }
@@ -284,6 +317,9 @@ scene.add(world);
 
 const coreGroup = new THREE.Group();
 const playerGroup = new THREE.Group();
+const playerLight = new THREE.PointLight(0xa9d8ff, 1.4, 11, 2);
+playerLight.position.set(0, 3.4, 0);
+playerGroup.add(playerLight);
 coreGroup.position.set(0, 0, 0);
 world.add(coreGroup, playerGroup);
 
@@ -396,13 +432,13 @@ const dust = (() => {
 })();
 
 /* core light */
-const coreLight = new THREE.PointLight(0x4ff0d8, 3.2, 60, 2);
-coreLight.position.set(0, 5, 0);
+const coreLight = new THREE.PointLight(0x4ff0d8, 2.1, 60, 2);
+coreLight.position.set(0, 8.4, 0);
 world.add(coreLight);
 
 /* core halo sprite */
 const coreHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0x54ffe0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-coreHalo.scale.set(19, 19, 1); coreHalo.position.set(0, 4.2, 0);
+coreHalo.scale.set(13, 13, 1); coreHalo.position.set(0, 8.1, 0);
 world.add(coreHalo);
 
 /* stars */
@@ -460,7 +496,9 @@ const debris = [];
 const models = {};
 const loader = new GLTFLoader();
 
-function prepModel(root, targetHeight, face) {
+function prepModel(root, spec) {
+  const targetHeight = spec.height;
+  const face = spec.face || 0;
   const holder = new THREE.Group();
   const box = new THREE.Box3().setFromObject(root);
   const size = new THREE.Vector3(); box.getSize(size);
@@ -482,7 +520,14 @@ function prepModel(root, targetHeight, face) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of mats) {
           m.envMapIntensity = 0.55;
-          if (m.map) m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          if (m.map) {
+            m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            if (spec.emissive) {
+              m.emissiveMap = m.map;
+              m.emissive = new THREE.Color(0xffffff);
+              m.emissiveIntensity = spec.emissive;
+            }
+          }
         }
       }
     }
@@ -493,7 +538,7 @@ function prepModel(root, targetHeight, face) {
 async function loadModel(spec) {
   const gltf = await loader.loadAsync(spec.url, (e) => {});
   const root = gltf.scene || gltf.scenes[0];
-  const h = prepModel(root, spec.height, spec.face || 0);
+  const h = prepModel(root, spec);
   h.userData.raw = root;
   return h;
 }
@@ -1291,9 +1336,9 @@ function updateCamera(dt) {
   const aspect = camera.aspect;
   const fovV = camera.fov * Math.PI / 180;
   const fovH = 2 * Math.atan(Math.tan(fovV / 2) * aspect);
-  const R = aspect < 1 ? 18.0 : 27.0;
+  const R = aspect < 1 ? 15.5 : 20.0;
   let dist = Math.max(R / Math.tan(fovV / 2), R / Math.tan(fovH / 2)) * 0.96;
-  dist = clamp(dist, 32, 125);
+  dist = clamp(dist, 32, 125) * (CFG.camZoom || 1);
 
   const dir = aspect < 1
     ? new THREE.Vector3(0, 1.02, 0.45).normalize()
@@ -1314,6 +1359,22 @@ function updateCamera(dt) {
 /* ------------------------------------------------------------------- frames */
 const clock = new THREE.Clock();
 let tGlobal = 0;
+let fpsAcc = 0, fpsCount = 0, quality = 1;
+
+/* drop resolution / bloom when the device struggles */
+function adaptQuality(dt) {
+  fpsAcc += dt; fpsCount++;
+  if (fpsAcc < 2.5) return;
+  const fps = fpsCount / fpsAcc;
+  if (fps < 36 && quality > 0.55) {
+    quality = Math.max(0.55, quality - 0.15);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8) * quality);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    if (quality <= 0.7 && bloomPass) bloomPass.enabled = false;
+    onResize();
+  }
+  fpsAcc = 0; fpsCount = 0;
+}
 
 function frame() {
   requestAnimationFrame(frame);
@@ -1338,6 +1399,7 @@ function frame() {
 
   if (game.mode === 'playing') {
     game.time += dt;
+    adaptQuality(dt);
     game.comboTimer = Math.max(0, game.comboTimer - dt);
     if (game.comboTimer <= 0 && game.combo > 1) game.combo = Math.max(1, game.combo - dt * 3.2);
     if (game.odActive > 0) game.odActive = Math.max(0, game.odActive - dt);
@@ -1421,11 +1483,27 @@ async function boot() {
     }
   }
 
-  // core
+  // core: the AI gyroscope as a cradle, with a live energy orb inside it
   {
     const h = templates.core || fallbackModel('core');
-    h.position.y = 1.4;
+    h.position.y = 1.35;
+    h.rotation.y = 0.4;
+    h.rotation.x = -0.18;
     coreGroup.add(h);
+
+    const orbMat = new THREE.MeshStandardMaterial({
+      color: 0x8dffe8, emissive: 0x37e8c8, emissiveIntensity: 1.5, roughness: 0.18, metalness: 0.1,
+    });
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(1.45, 32, 24), orbMat);
+    orb.position.y = 8.1;
+    coreGroup.add(orb);
+    const orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: GLOW_TEX, color: 0x8dffe8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9,
+    }));
+    orbGlow.scale.set(11, 11, 1);
+    orbGlow.position.y = 8.1;
+    coreGroup.add(orbGlow);
+    window.__coreOrb = orb;
   }
   // player
   {
@@ -1440,7 +1518,7 @@ async function boot() {
     const spots = 7;
     for (let i = 0; i < spots; i++) {
       const a = (i / spots) * TAU + rand(-0.16, 0.16);
-      const r = rand(17.5, 22.5);
+      const r = rand(14.5, 18.0);
       const p = base.clone(true);
       p.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
       p.rotation.y = rand(0, TAU);
